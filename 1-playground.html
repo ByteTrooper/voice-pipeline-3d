@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice stack playground | Harshith</title>
+<meta name="description" content="Toggle the STT, LLM and TTS choices in my voice bot and watch the latency waterfall rebuild from my measured numbers. No live AI.">
+<meta name="theme-color" content="#141112">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='%23e8833a'/%3E%3Ccircle cx='50' cy='50' r='16' fill='%23141112'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#141112;--panel:#1c191a;--ink:#efe9e4;--dim:#a89f98;--line:#373130;--accent:#e8833a;--accent2:#7fb3d5;--good:#7fc98a;--bad:#e06c6c;--c-end:#6b6460;--c-stt:#7fb3d5;--c-llm:#e8833a;--c-llm2:#b8652a;--c-tts:#7fc98a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+a{color:var(--accent2)}
+.wrap{max-width:920px;margin:0 auto;padding:0 20px}
+header.site{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);font-size:14px}
+header.site a{text-decoration:none}
+.who{color:var(--ink);font-weight:600}.who span{color:var(--dim);font-weight:400}
+.back{color:var(--dim)}.back:hover{color:var(--ink)}
+h1{font-size:34px;line-height:1.15;margin:48px 0 10px;letter-spacing:-.02em}
+h2{font-size:20px;margin:0 0 10px}
+.lede{color:var(--dim);max-width:640px;margin:0}
+.honest{margin:22px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px;color:var(--dim)}
+section{margin:44px 0}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+fieldset{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:0;padding:12px 14px 10px}
+legend{padding:0 6px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+label{display:flex;gap:10px;align-items:flex-start;padding:7px 0;cursor:pointer;font-size:15px}
+label small{display:block;color:var(--dim);font-size:12.5px;line-height:1.4}
+input[type=radio]{accent-color:var(--accent);margin-top:5px;width:16px;height:16px;flex:none}
+input:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.chart{margin-top:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:16px 14px 12px}
+.row{display:grid;grid-template-columns:132px 1fr;gap:10px;align-items:center;margin:9px 0;line-height:1.25;font-size:13.5px}
+.row .nm{color:var(--dim);text-align:right}
+.track{position:relative;height:24px;background:#171415;border-radius:5px}
+.bar{position:absolute;top:0;height:100%;border-radius:5px;min-width:2px;transform-origin:left center}
+.bar .rng{position:absolute;top:0;height:100%;right:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.28) 0 3px,transparent 3px 6px);border-radius:0 5px 5px 0}
+.bar b{position:absolute;left:calc(100% + 6px);top:2px;font-weight:600;font-size:12.5px;white-space:nowrap;color:var(--ink)}
+.rng2{position:absolute;top:0;height:100%;border-radius:0 5px 5px 0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.3) 0 3px,transparent 3px 6px);transition:opacity .2s}
+.bar.late b{left:auto;right:calc(100% + 6px)}
+.axis{position:relative;height:20px;margin-left:142px;font-size:11.5px;color:var(--dim)}
+.axis span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+.grid{position:absolute;top:0;bottom:0;border-left:1px dashed #2c2627;pointer-events:none}
+.mark{position:absolute;top:0;bottom:0;border-left:2px solid;pointer-events:none}
+.plot{position:relative;margin-left:142px}
+.plot .rows{margin-left:-142px}
+.totals{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.tot{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#171415;flex:1 1 170px}
+.tot b{font-size:26px;display:block;line-height:1.2}
+.tot span{font-size:12.5px;color:var(--dim)}
+.verdict{margin-top:14px;font-size:14.5px;min-height:3em}
+.warn{color:var(--bad)}
+.notes{display:grid;gap:10px;margin-top:6px}
+.note{border-left:3px solid var(--accent);padding:4px 0 4px 12px;color:var(--dim);font-size:14.5px}
+.note b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--dim);font-weight:500;font-size:12.5px}
+.tablewrap{overflow-x:auto}
+footer.site{border-top:1px solid var(--line);padding:22px 0 40px;font-size:13px;color:var(--dim)}
+button.replay{appearance:none;border:1px solid var(--line);background:transparent;color:var(--ink);padding:7px 14px;border-radius:8px;font:inherit;font-size:14px;cursor:pointer}
+button.replay:hover{border-color:var(--accent)}
+@media(max-width:620px){h1{font-size:27px}.row{grid-template-columns:78px 1fr;font-size:12px}.axis,.plot{margin-left:88px}.plot .rows{margin-left:-88px}.bar b{font-size:11px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <a class="who" href="https://bytetrooper.github.io/portfolio/">Harshith <span>&middot; experiments</span></a>
+    <a class="back" href="https://bytetrooper.github.io/portfolio/">Back to my main site &rarr;</a>
+  </header>
+
+  <h1>Voice stack playground</h1>
+  <p class="lede">Pick an STT, an LLM setup and a TTS for one turn of my local voice bot. The waterfall below rebuilds from numbers I measured, so you can see where the time goes and why I chose what I chose.</p>
+  <p class="honest">Nothing here runs a model or listens to you. Every bar is a number from my own runs on one laptop CPU (i5-1135G7, no GPU, a desktop running alongside). Hosted APIs are not in the list because I haven't measured them. The total is an estimate from stage numbers, not a timed end-to-end run.</p>
+
+  <section aria-labelledby="pick">
+    <h2 id="pick">1. Pick the parts</h2>
+    <div class="controls" id="controls"></div>
+  </section>
+
+  <section aria-labelledby="wf">
+    <h2 id="wf">2. One turn, end of caller speech to first bot audio</h2>
+    <div class="chart">
+      <div class="plot" id="plot"><div class="rows" id="rows"></div></div>
+      <div class="axis" id="axis"></div>
+      <div class="totals" id="totals" aria-live="polite"></div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+      <button class="replay" id="replay" type="button">Replay animation</button>
+    </div>
+    <p style="font-size:13px;color:var(--dim)">Hatched ends show the measured range. Orange line is about 700 ms, where callers stop noticing delay. Red line is about 1,100 ms, where they start talking over the agent. Both come from a public write-up I cite on my main site.</p>
+  </section>
+
+  <section aria-labelledby="why">
+    <h2 id="why">3. Why I made these choices</h2>
+    <div class="notes">
+      <div class="note"><b>Whisper small, not base.</b> Base was 1.2 s but my Hindi samples came out in Latin or Urdu script, so it was unusable. Large-v3 was about 22 s per utterance. Small at a median 3.7 s is the slowest usable-quality option I could run on a CPU, and it is the biggest piece of the turn.</div>
+      <div class="note"><b>Template reply after a tool call.</b> A tool turn used to run the LLM twice. With a free-form reply after the tool, the bot did not answer in Hindi in any of 30 Hindi tool runs (0/30). I now speak a fixed English/Hindi template, so there is one LLM call. Toggle it above to see the second first-token wait come back.</div>
+      <div class="note"><b>Script routing for TTS.</b> Devanagari goes to Piper (0.2 s to first audio), everything else to Kokoro (1.1 to 1.6 s). Hindi replies start speaking about a second sooner.</div>
+      <div class="note"><b>Streaming does not make this CPU faster.</b> In my live Hindi + English STT app, partial text appears every ~1.2 s while you speak, but the final text still lands about 3 to 4 s after you stop. Streaming helps what you can show, not the final decode on this hardware.</div>
+      <div class="note"><b>Orchestration is separate.</b> On my agent graphs I cut knowledge-base turns from 2.13 s to 0.87 s. That is a different measurement and is not part of the waterfall above.</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="src">
+    <h2 id="src">Numbers and where they came from</h2>
+    <div class="tablewrap"><table>
+      <tr><th>Stage</th><th>Measurement</th><th>Source</th></tr>
+      <tr><td>End of speech</td><td>500 ms of quiet (detector), 700 ms (live STT app)</td><td>bargein-detector, live-hindi-english-stt</td></tr>
+      <tr><td>Whisper small int8, 2 to 3 s utterance</td><td>median 3.7 s, max 4.2 s</td><td>local-hindi-voice-bot README, latency table</td></tr>
+      <tr><td>Whisper base int8</td><td>median 1.2 s, Hindi unusable in my samples</td><td>same</td></tr>
+      <tr><td>Whisper large-v3 int8</td><td>about 22 s per utterance</td><td>same</td></tr>
+      <tr><td>Qwen2.5-3B Q4_K_M, first token, warm</td><td>median 0.77 s, p90 1.57 s over 210 turns; cold greeting up to about 7 s</td><td>same</td></tr>
+      <tr><td>Kokoro English, first audio</td><td>1.1 to 1.6 s</td><td>same</td></tr>
+      <tr><td>Piper Hindi, first audio</td><td>0.2 s</td><td>same</td></tr>
+    </table></div>
+    <p style="font-size:13px;color:var(--dim)">The second LLM call is drawn as one more median first-token wait (0.77 s). That is a lower bound, because I did not time its full generation.</p>
+  </section>
+
+  <footer class="site">
+    Repos:
+    <a href="https://github.com/ByteTrooper/local-hindi-voice-bot">local-hindi-voice-bot</a>,
+    <a href="https://github.com/ByteTrooper/bargein-detector">bargein-detector</a>,
+    <a href="https://github.com/ByteTrooper/live-hindi-english-stt">live-hindi-english-stt</a>.
+    Visits are counted with GoatCounter, a privacy-friendly page counter. No live AI.
+    <a href="https://bytetrooper.github.io/portfolio/">Main site</a> &middot;
+    <a href="https://bytetrooper.github.io/voice-pipeline-3d/">Interrupt my bot (game)</a> &middot;
+    <a href="https://github.com/ByteTrooper">GitHub: ByteTrooper</a>
+  </footer>
+</div>
+
+<noscript><div class="wrap"><p class="honest">This page needs JavaScript for the toggles. Static summary: with Whisper small, Qwen2.5-3B and Kokoro, a turn is about 5 to 6 s from end of speech to first audio on my CPU.</p></div></noscript>
+
+<script>
+(function(){
+  // [label, note, lo, hi (seconds); value used for the bar is "v"]
+  var O = {
+    end:[
+      {id:'e500',t:'500 ms of quiet',n:'Default in my barge-in detector',v:.5},
+      {id:'e700',t:'700 ms of quiet',n:'What my live STT app waits for',v:.7}
+    ],
+    stt:[
+      {id:'small',t:'Whisper small, int8',n:'Median 3.7 s, max 4.2 s. Usable Hindi.',v:3.7,lo:3.7,hi:4.2},
+      {id:'base',t:'Whisper base, int8',n:'Median 1.2 s. Hindi came out as Latin/Urdu script.',v:1.2,bad:'Fast, but my Hindi samples were unusable at this size.'},
+      {id:'large',t:'Whisper large-v3, int8',n:'About 22 s per utterance on this CPU.',v:22,bad:'Far past any conversational limit on this CPU.'}
+    ],
+    mode:[
+      {id:'batch',t:'Batch: decode after speech ends',n:'Final text after the utterance ends'},
+      {id:'stream',t:'Streaming partials (my live STT app)',n:'Partials every ~1.2 s, but the final is still ~3 to 4 s after you stop'}
+    ],
+    llm:[
+      {id:'one',t:'One LLM call, template reply after tools',n:'Qwen2.5-3B first token, warm, median 0.77 s (p90 1.57 s)',v:.77,lo:.77,hi:1.57,two:false},
+      {id:'two',t:'Second LLM call for the spoken reply',n:'What I removed. Drawn as one more first-token wait, a lower bound',v:.77,lo:.77,hi:1.57,two:true}
+    ],
+    tts:[
+      {id:'kokoro',t:'Kokoro English',n:'First audio 1.1 to 1.6 s',v:1.35,lo:1.1,hi:1.6},
+      {id:'piper',t:'Piper Hindi',n:'First audio 0.2 s',v:.2}
+    ]
+  };
+  var S={end:'e500',stt:'small',mode:'batch',llm:'one',tts:'kokoro'};
+  var titles={end:'End-of-speech wait',stt:'STT model',mode:'STT mode',llm:'LLM',tts:'TTS'};
+  var order=['end','stt','mode','llm','tts'];
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var ctl=document.getElementById('controls');
+  order.forEach(function(k){
+    var f=document.createElement('fieldset');
+    var lg=document.createElement('legend');lg.textContent=titles[k];f.appendChild(lg);
+    O[k].forEach(function(o){
+      var l=document.createElement('label');
+      var i=document.createElement('input');i.type='radio';i.name=k;i.value=o.id;i.checked=S[k]===o.id;
+      i.addEventListener('change',function(){S[k]=o.id;render(true)});
+      var d=document.createElement('div');d.textContent=o.t;
+      var s=document.createElement('small');s.textContent=o.n;d.appendChild(s);
+      l.appendChild(i);l.appendChild(d);f.appendChild(l);
+    });
+    ctl.appendChild(f);
+  });
+  function pick(k){return O[k].filter(function(o){return o.id===S[k]})[0]}
+  function fmt(x){return x>=10?x.toFixed(1)+' s':x.toFixed(2).replace(/0$/,'')+' s'}
+  var anim=0;
+  function build(){
+    var e=pick('end'),st=pick('stt'),lm=pick('llm'),tt=pick('tts');
+    var seg=[{nm:'End of speech',c:'--c-end',v:e.v}];
+    seg.push({nm:'STT',c:'--c-stt',v:st.v,lo:st.lo,hi:st.hi});
+    seg.push({nm:'LLM first token',c:'--c-llm',v:lm.v,lo:lm.lo,hi:lm.hi});
+    if(lm.two)seg.push({nm:'LLM 2nd call',c:'--c-llm2',v:lm.v,lo:lm.lo,hi:lm.hi});
+    seg.push({nm:'TTS first audio',c:'--c-tts',v:tt.v,lo:tt.lo,hi:tt.hi});
+    var t=0;seg.forEach(function(s){s.start=t;t+=s.v});
+    var lo=0,hi=0;seg.forEach(function(s){lo+=(s.lo||s.v);hi+=(s.hi||s.v)});
+    return {seg:seg,total:t,lo:lo,hi:hi,st:st};
+  }
+  function render(animate){
+    var m=build(),max=Math.max(m.hi,1.5),step=max>12?5:(max>6?2:1);
+    max=Math.ceil(max/step)*step*1.0;
+    max=Math.max(max,step);
+    var rows=document.getElementById('rows');rows.innerHTML='';
+    var plot=document.getElementById('plot');
+    plot.querySelectorAll('.grid,.mark').forEach(function(n){n.remove()});
+    var axis=document.getElementById('axis');axis.innerHTML='';
+    for(var x=0;x<=max+1e-9;x+=step){
+      var g=document.createElement('div');g.className='grid';g.style.left=(x/max*100)+'%';plot.appendChild(g);
+      var a=document.createElement('span');a.style.left=(x/max*100)+'%';a.textContent=x+' s';axis.appendChild(a);
+    }
+    [[.7,'#e8833a'],[1.1,'#e06c6c']].forEach(function(p){
+      if(p[0]<=max){var k=document.createElement('div');k.className='mark';k.style.left=(p[0]/max*100)+'%';k.style.borderColor=p[1];plot.appendChild(k);}
+    });
+    var bars=[];
+    m.seg.forEach(function(s,idx){
+      var r=document.createElement('div');r.className='row';
+      var n=document.createElement('div');n.className='nm';n.innerHTML='';n.appendChild(document.createTextNode(s.nm));var vb=document.createElement('b');vb.style.cssText='display:block;color:#efe9e4;font-size:13px';vb.textContent=fmt(s.v);n.appendChild(vb);
+      var tr=document.createElement('div');tr.className='track';
+      var b=document.createElement('div');b.className='bar';b.style.background='var('+s.c+')';
+      b.style.left=(s.start/max*100)+'%';b.style.width=(s.v/max*100)+'%';
+      var lab=document.createElement('b');lab.textContent=fmt(s.v);
+      if((s.start+s.v)/max>.78)b.classList.add('late');
+      tr.appendChild(b);
+      var hz=null;if(s.hi>s.v){hz=document.createElement('div');hz.className='rng2';hz.style.left=((s.start+s.v)/max*100)+'%';hz.style.width=((s.hi-s.v)/max*100)+'%';hz.style.opacity=0;tr.appendChild(hz);}
+      r.appendChild(n);r.appendChild(tr);rows.appendChild(r);
+      bars.push({el:b,i:idx,hz:hz,w:s.v/max*100});
+    });
+    var tot=document.getElementById('totals');
+    var range=(m.hi-m.lo>.05)?(' (range '+fmt(m.lo)+' to '+fmt(m.hi)+')'):'';
+    tot.innerHTML='<div class="tot"><b>'+fmt(m.total)+'</b><span>estimated turn, median stages'+range+'</span></div>'+
+      '<div class="tot"><b>'+(m.total/1.1).toFixed(1)+'x</b><span>the ~1.1 s point where callers start talking over the agent</span></div>';
+    var v=document.getElementById('verdict');
+    var msg=[];
+    if(m.st.bad)msg.push('<span class="warn">'+m.st.bad+'</span>');
+    if(S.mode==='stream')msg.push('Streaming shows partial text while you speak, but the final transcript still lands about 3 to 4 s after you stop, so the total does not move.');
+    msg.push('Every combination here lands well above the 1.1 s line, even the fastest one (base STT plus Piper, about 2.7 s). My README says the same: too slow for natural conversation, fine for a demo. This is a CPU-only local stack, not a production one.');
+    v.innerHTML=msg.join(' ');
+    // animation
+    var my=++anim;
+    var still=reduce||!animate||location.hash==='#static';
+    bars.forEach(function(o){o.el.style.width=(still?o.w:0)+'%';if(o.hz)o.hz.style.opacity=still?1:0;});
+    if(still)return;
+    var t0=null,dur=m.seg.map(function(s){return s.v});
+    var T=Math.min(2600,900+m.total*120);
+    function frame(ts){
+      if(my!==anim)return;
+      if(t0===null)t0=ts;
+      var p=Math.min(1,(ts-t0)/T),now=p*m.total;
+      m.seg.forEach(function(s,i){
+        var f=Math.max(0,Math.min(1,(now-s.start)/s.v));
+        bars[i].el.style.width=(bars[i].w*f)+'%';if(bars[i].hz)bars[i].hz.style.opacity=f>=1?1:0;
+      });
+      if(p<1)requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  document.getElementById('replay').addEventListener('click',function(){render(true)});
+  render(true);
+})();
+</script>
+<script data-goatcounter="https://harshith-portfolio.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
