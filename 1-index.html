@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interrupt my bot | a 3D voice-call experiment by Harshith</title>
+<meta name="description" content="A small three.js experiment: fly through a voice-agent call pipeline, then play a barge-in game built on my real benchmark numbers. No live AI.">
+<meta name="theme-color" content="#141112">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='%23e8833a'/%3E%3Ccircle cx='50' cy='50' r='16' fill='%23141112'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#141112; --panel:#1c191a; --panel2:#231f20; --ink:#efe9e4; --dim:#a89f98;
+  --line:#373130; --accent:#e8833a; --accent2:#7fb3d5; --good:#7fc98a; --bad:#e06c6c;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+a{color:var(--accent2)}
+.wrap{max-width:920px;margin:0 auto;padding:0 20px}
+header.site{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:14px 0;border-bottom:1px solid var(--line);font-size:14px;
+}
+header.site .who{color:var(--ink);text-decoration:none;font-weight:600}
+header.site .who span{color:var(--dim);font-weight:400}
+header.site a.back{color:var(--dim);text-decoration:none}
+header.site a.back:hover{color:var(--ink)}
+h1{font-size:34px;line-height:1.15;margin:56px 0 10px;letter-spacing:-.02em}
+h2{font-size:22px;margin:0 0 12px;letter-spacing:-.01em}
+.lede{color:var(--dim);max-width:640px;margin:0 0 8px}
+.honest{
+  margin:26px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;
+  background:var(--panel);font-size:14px;color:var(--dim);
+}
+section{margin:64px 0}
+.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+
+/* stats strip */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:34px 0 0}
+.stat{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--panel)}
+.stat b{display:block;font-size:24px;font-weight:650}
+.stat span{font-size:13px;color:var(--dim)}
+
+/* 3d viewer */
+.viewer{
+  position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  background:radial-gradient(1200px 500px at 50% -10%, #201b1c 0%, var(--panel) 60%);
+}
+.viewer .stage{display:none;height:min(72vh,560px);min-height:340px;position:relative}
+.viewer.on .stage{display:block}
+.viewer.on .enter{display:none}
+.enter{padding:56px 20px;text-align:center}
+.enter p{color:var(--dim);max-width:520px;margin:0 auto 18px}
+button.cta{
+  appearance:none;border:1px solid var(--accent);background:var(--accent);color:#1a120b;
+  font:600 15px/1 inherit;padding:14px 22px;border-radius:10px;cursor:pointer;min-height:48px;
+}
+button.cta:hover{filter:brightness(1.08)}
+button.ghost{
+  appearance:none;border:1px solid var(--line);background:transparent;color:var(--ink);
+  font:500 14px/1 inherit;padding:12px 16px;border-radius:10px;cursor:pointer;min-height:44px;
+}
+button.ghost:hover{border-color:var(--dim)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.node-label{
+  position:absolute;transform:translate(-50%,-140%);pointer-events:auto;cursor:pointer;
+  font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+  background:rgba(20,17,18,.72);border:1px solid var(--line);border-radius:999px;
+  padding:4px 10px;white-space:nowrap;transition:color .15s,border-color .15s;
+}
+.node-label:hover,.node-label.sel{color:var(--ink);border-color:var(--accent)}
+.node-hint{
+  position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--dim);pointer-events:none;
+}
+.panel{
+  border-top:1px solid var(--line);padding:18px 20px;background:var(--panel2);
+  display:none;
+}
+.viewer.on .panel{display:block}
+.panel h3{margin:0 0 6px;font-size:16px}
+.panel p{margin:0;color:var(--dim);font-size:14px;max-width:640px}
+.panel .num{color:var(--ink)}
+.viewer .fallback{padding:8px 0 0}
+ul.plain{list-style:none;margin:0;padding:0}
+ul.plain li{border-top:1px solid var(--line);padding:14px 2px}
+ul.plain li b{display:block;font-size:15px}
+ul.plain li span{color:var(--dim);font-size:14px}
+.viewer-tools{display:flex;gap:10px;padding:12px 14px;border-top:1px solid var(--line);background:var(--panel2);align-items:center;flex-wrap:wrap}
+.viewer-tools .spacer{flex:1}
+.small{font-size:12.5px;color:var(--dim)}
+
+/* game */
+.game{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:22px}
+.level-row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.chip{
+  border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;color:var(--dim);
+  background:transparent;cursor:pointer;min-height:40px;
+}
+.chip[aria-pressed="true"]{border-color:var(--accent);color:var(--ink)}
+.say{
+  border:1px dashed var(--line);border-radius:10px;padding:18px;margin:0 0 14px;background:var(--bg);
+  min-height:96px;
+}
+.say .who2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+.say .words{font-size:18px;line-height:1.5}
+.say .words .pending{color:#8a8380}
+.wave{display:flex;gap:3px;align-items:flex-end;height:34px;margin:12px 0 0}
+.wave i{flex:1;background:var(--accent);border-radius:2px;height:4px;opacity:.85;transition:height .08s linear}
+.game .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0 0}
+button.barge{
+  appearance:none;border:0;background:var(--good);color:#101a12;font:700 17px/1 inherit;
+  padding:18px 28px;border-radius:12px;cursor:pointer;min-height:56px;flex:1;min-width:200px;
+}
+button.barge:disabled{opacity:.35;cursor:not-allowed}
+.readout{
+  margin:14px 0 0;font-size:14px;color:var(--dim);border-top:1px solid var(--line);padding-top:12px;
+  display:none;
+}
+.readout.show{display:block}
+.readout .big{color:var(--ink);font-size:16px}
+table.bench{width:100%;border-collapse:collapse;margin:16px 0 0;font-size:14px}
+table.bench th,table.bench td{border-top:1px solid var(--line);padding:9px 8px;text-align:left}
+table.bench th{color:var(--dim);font-weight:500;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;border-top:0}
+.score{font-size:14px;color:var(--dim)}
+.score b{color:var(--ink)}
+
+footer.site{border-top:1px solid var(--line);margin:80px 0 0;padding:22px 0 60px;font-size:14px;color:var(--dim)}
+footer.site a{color:var(--dim)}
+@media (max-width:560px){
+  h1{font-size:27px}
+  .viewer .stage{min-height:300px;height:60vh}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <a class="who" href="https://bytetrooper.github.io/portfolio/">Harshith <span>· experiments</span></a>
+    <a class="back" href="https://bytetrooper.github.io/portfolio/">Back to my main site &rarr;</a>
+  </header>
+
+  <h1>Interrupt my bot.</h1>
+  <p class="lede">
+    A small three.js experiment. First, fly through the shape of a voice-agent call. Then play a game:
+    talk over the bot and see if my barge-in detector would catch you. Every number on this page is real,
+    from benchmarks in my repos. Nothing here runs a model.
+  </p>
+  <div class="honest">
+    Honest note: the 3D view loads three.js from a CDN, only when you tap "Enter the call".
+    On a slow phone or with reduced motion on, you get the same content as a plain list.
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b>60&ndash;100 ms</b><span>median barge-in decision, 20&ndash;5 dB</span></div>
+    <div class="stat"><b>200/200</b><span>clips found at 20, 10 and 5 dB</span></div>
+    <div class="stat"><b>0/200</b><span>found at 0 dB. Left in on purpose.</span></div>
+    <div class="stat"><b>0.87 s</b><span>KB turn latency, down from 2.13 s</span></div>
+  </div>
+
+  <section id="call">
+    <p class="kicker">The call, in 3D</p>
+    <h2>Fly through one voice turn</h2>
+    <p class="lede">Caller to transport, to turn detection, to speech to text, to the model, to speech out, and back.
+      The satellites are what the brain leans on. Tap a node for a note. Drag to orbit, pinch or scroll to zoom.</p>
+    <div class="viewer" id="viewer">
+      <div class="enter" id="enter">
+        <p>The scene is about 10 nodes and a few lines. three.js (~600 KB) downloads only when you tap the button, and only once.</p>
+        <button class="cta" id="enterBtn" type="button">Enter the call</button>
+        <p class="small" style="margin-top:14px">or <button class="ghost" id="plainBtn" type="button">read it as a plain list</button></p>
+      </div>
+      <div class="stage" id="stage">
+        <div class="labels" id="labels"></div>
+        <div class="node-hint">Drag to orbit &middot; tap a node</div>
+      </div>
+      <div class="panel" id="panel">
+        <h3 id="panelTitle">The loop</h3>
+        <p id="panelText">Tap a node above, or read the notes as a list.</p>
+      </div>
+      <div class="viewer-tools">
+        <span class="small" id="viewerStatus">3D not loaded yet.</span>
+        <span class="spacer"></span>
+        <button class="ghost" id="togglePlain" type="button" hidden>Plain list</button>
+      </div>
+      <div class="fallback" id="fallback" hidden>
+        <ul class="plain" id="plainList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="game">
+    <p class="kicker">The game</p>
+    <h2>Talk over the bot. Can my detector catch you?</h2>
+    <p class="lede">
+      The bot starts talking. Tap <b>Talk over it</b> as early as you like. The bot stops only after my
+      detector's real median decision time at the noise level you picked. At 0 dB it never hears you,
+      because in the real benchmark it found 0 of 200 clips there.
+    </p>
+    <div class="game">
+      <div class="level-row" id="levels" role="group" aria-label="Noise level">
+        <button class="chip" data-snr="20" aria-pressed="true" type="button">20 dB &middot; clean room</button>
+        <button class="chip" data-snr="10" aria-pressed="false" type="button">10 dB &middot; some noise</button>
+        <button class="chip" data-snr="5" aria-pressed="false" type="button">5 dB &middot; loud street</button>
+        <button class="chip" data-snr="0" aria-pressed="false" type="button">0 dB &middot; noise as loud as you</button>
+      </div>
+      <div class="say">
+        <p class="who2">The bot is saying</p>
+        <div class="words" id="words"></div>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+      </div>
+      <div class="controls">
+        <button class="barge" id="bargeBtn" type="button" disabled>Talk over it</button>
+        <button class="ghost" id="startBtn" type="button">Start the bot</button>
+      </div>
+      <div class="readout" id="readout"></div>
+      <p class="score" id="score"></p>
+      <table class="bench" id="bench" hidden>
+        <thead><tr><th>Noise level (SNR)</th><th>Found</th><th>Median decision</th></tr></thead>
+        <tbody>
+          <tr><td>20 dB</td><td>200/200</td><td>60 ms</td></tr>
+          <tr><td>10 dB</td><td>200/200</td><td>60 ms</td></tr>
+          <tr><td>5 dB</td><td>200/200</td><td>100 ms</td></tr>
+          <tr><td>0 dB</td><td>0/200</td><td>none</td></tr>
+        </tbody>
+      </table>
+      <p class="small" style="margin:14px 0 0">
+        The benchmark behind this game: synthetic audio, 200 clips per level, one laptop CPU, straight from
+        bench/run.py in <a href="https://github.com/ByteTrooper/bargein-detector">bargein-detector</a>.
+        The audio is synthetic, not real speech, and energy can't tell speech from a door slam.
+        In production I'd use a trained VAD.
+      </p>
+    </div>
+  </section>
+
+  <footer class="site">
+    <p>
+      Built from the real numbers in
+      <a href="https://github.com/ByteTrooper/bargein-detector">bargein-detector</a>,
+      <a href="https://github.com/ByteTrooper/local-hindi-voice-bot">local-hindi-voice-bot</a> and
+      <a href="https://github.com/ByteTrooper/voice-agent-evalkit">voice-agent-evalkit</a>.
+      Visits are counted with GoatCounter, a privacy-friendly page counter. No live AI, and no audio because there is no audio.
+      <a href="https://bytetrooper.github.io/portfolio/">Main site</a> &middot;
+      <a href="https://github.com/ByteTrooper">GitHub: ByteTrooper</a>
+    </p>
+  </footer>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- content (facts from the main site) ---------- */
+const NODES = [
+  { id:'caller',   name:'Caller',             pos:[-6, 0, 0],  note:'A person on a phone, web or WhatsApp. Everything starts with what they say.' },
+  { id:'transport',name:'Transport',          pos:[-3.6, 1.6, 0], note:'PSTN/SIP, WebRTC and WhatsApp. I built these transports for enterprise clients at Nouveau Labs.' },
+  { id:'turn',     name:'Turn detection',     pos:[-1.2, 2.4, 0], note:'VAD decides when you have stopped speaking, and hears when you cut in. Energy alone cannot tell speech from a door slam.' },
+  { id:'stt',      name:'Streaming STT',      pos:[1.2, 2.4, 0],  note:'Words appear as you speak. On my laptop, Whisper small took a median 3.7 s for a 2 to 3 s utterance, the biggest piece of the turn.' },
+  { id:'llm',      name:'LLM + orchestrator', pos:[3.6, 1.6, 0],  note:'LangGraph runtime: prompt, routing, tool calls. Knowledge-base turns here went from 2.13 s to 0.87 s.' },
+  { id:'tts',      name:'Streaming TTS',      pos:[6, 0, 0],     note:'The first clause goes out fast and the rest streams. Callers start talking over the agent above about 1,100 ms of silence.' },
+  { id:'tools',    name:'Tool calling',       pos:[3.6, -1.4, 2.4], sat:true, note:'Bookings, MCP. Checked by scripted evals: 212 turns across 5 languages and 7 LLMs. Indic switches went from 2/13 to 11/11.' },
+  { id:'kb',       name:'RAG and KB',         pos:[1.2, -2.2, 2.8], sat:true, note:'pgvector search. The HarperCollins concierge answers over 7,000+ books this way.' },
+  { id:'guard',    name:'Guardrails',         pos:[-1.2, -2.2, 2.8], sat:true, note:'Checks on what goes in and what comes out.' },
+  { id:'cache',    name:'Session and cache',  pos:[-3.6, -1.4, 2.4], sat:true, note:'Redis and Postgres. The prompt and answer cache skips repeat work.' },
+];
+const EDGES = [
+  ['caller','transport'],['transport','turn'],['turn','stt'],['stt','llm'],['llm','tts'],
+  ['llm','tools'],['llm','kb'],['llm','guard'],['llm','cache'],
+];
+const BARGE = ['tts','turn']; // caller talks, agent stops: the loop back
+
+/* ---------- 3D view ---------- */
+const viewer = document.getElementById('viewer');
+const stage = document.getElementById('stage');
+const labelsEl = document.getElementById('labels');
+const panelTitle = document.getElementById('panelTitle');
+const panelText = document.getElementById('panelText');
+const statusEl = document.getElementById('viewerStatus');
+const togglePlain = document.getElementById('togglePlain');
+const fallback = document.getElementById('fallback');
+const plainList = document.getElementById('plainList');
+
+function showPlain(){
+  fallback.hidden = false; togglePlain.hidden = true;
+  plainList.innerHTML = '';
+  for (const n of NODES){
+    const li = document.createElement('li');
+    const b = document.createElement('b'); b.textContent = n.name;
+    const s = document.createElement('span'); s.textContent = n.note;
+    li.append(b, s); plainList.append(li);
+  }
+  statusEl.textContent = 'Showing the plain list.';
+}
+document.getElementById('plainBtn').addEventListener('click', showPlain);
+
+let three = null;
+async function enter3D(){
+  viewer.classList.add('on');
+  if (three) return;
+  statusEl.textContent = 'Loading three.js…';
+  try {
+    const THREE = await import('three');
+    const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+    three = { THREE, OrbitControls };
+    initScene();
+    statusEl.textContent = REDUCED ? '3D loaded. Reduced motion is on: nothing moves on its own.' : '3D loaded.';
+    togglePlain.hidden = false;
+  } catch (e) {
+    console.error('3D load failed:', e);
+    statusEl.textContent = '3D failed to load, so here is the plain list.';
+    showPlain();
+  }
+}
+document.getElementById('enterBtn').addEventListener('click', enter3D);
+togglePlain.addEventListener('click', showPlain);
+
+function initScene(){
+  const { THREE, OrbitControls } = three;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
+  camera.position.set(0, 3.2, 12);
+  const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  stage.prepend(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 1.1); key.position.set(4, 8, 6); scene.add(key);
+
+  const group = new THREE.Group(); scene.add(group);
+  const geoMain = new THREE.SphereGeometry(0.42, 32, 24);
+  const geoSat  = new THREE.SphereGeometry(0.3, 24, 18);
+  const matMain = new THREE.MeshStandardMaterial({ color:0xe8833a, roughness:.45 });
+  const matSat  = new THREE.MeshStandardMaterial({ color:0x7fb3d5, roughness:.5 });
+  const meshes = {};
+  for (const n of NODES){
+    const m = new THREE.Mesh(n.sat ? geoSat : geoMain, (n.sat ? matSat : matMain).clone());
+    m.position.set(...n.pos); m.userData.node = n; group.add(m); meshes[n.id] = m;
+    const lab = document.createElement('button');
+    lab.className = 'node-label'; lab.type = 'button'; lab.textContent = n.name;
+    lab.addEventListener('click', () => select(n.id));
+    labelsEl.append(lab); n._label = lab;
+  }
+  const lineMat = new THREE.LineBasicMaterial({ color:0x4a4341 });
+  const bargeMat = new THREE.LineDashedMaterial({ color:0xe8833a, dashSize:.25, gapSize:.18 });
+  for (const [a,b] of EDGES){
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...meshes[a].position.toArray()), new THREE.Vector3(...meshes[b].position.toArray())]);
+    group.add(new THREE.Line(g, lineMat));
+  }
+  let bargeLabel;
+  {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...meshes[BARGE[0]].position.toArray()), new THREE.Vector3(...meshes[BARGE[1]].position.toArray())]);
+    const l = new THREE.Line(g, bargeMat); l.computeLineDistances(); group.add(l);
+    const lab = document.createElement('button');
+    lab.className = 'node-label'; lab.type = 'button'; lab.textContent = 'barge-in: caller talks, agent stops';
+    lab.addEventListener('click', () => {
+      panelTitle.textContent = 'Barge-in';
+      panelText.innerHTML = 'If the caller talks over the agent, voice activity detection fires, the agent stops speaking, the queued audio is dropped, and it goes back to listening. My small detector found <span class="num">200/200</span> clips at 20, 10 and 5 dB with a median decision of <span class="num">60, 60 and 100 ms</span>. At 0 dB it found nothing. Try the game below.';
+      clearSel();
+    });
+    labelsEl.append(lab);
+    bargeLabel = lab;
+  }
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = !REDUCED; controls.dampingFactor = .06;
+  controls.minDistance = 5; controls.maxDistance = 28; controls.enablePan = false;
+  let userMoved = false;
+  controls.addEventListener('start', () => userMoved = true);
+
+  const ray = new THREE.Raycaster(); const ptr = new THREE.Vector2();
+  let downAt = 0;
+  renderer.domElement.addEventListener('pointerdown', () => downAt = performance.now());
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (performance.now() - downAt > 250) return; // it was a drag
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObjects(Object.values(meshes))[0];
+    if (hit) select(hit.object.userData.node.id);
+  });
+
+  let selected = null;
+  function clearSel(){
+    for (const n of NODES){ n._label.classList.remove('sel'); meshes[n.id].material.emissive?.setHex(0); }
+    selected = null;
+  }
+  function select(id){
+    clearSel();
+    const n = NODES.find(x => x.id === id); selected = n;
+    n._label.classList.add('sel');
+    meshes[id].material.emissive = new THREE.Color(0x40240f);
+    panelTitle.textContent = n.name;
+    panelText.textContent = n.note;
+    if (!REDUCED){
+      const target = meshes[id].getWorldPosition(new THREE.Vector3());
+      const dir = target.clone().normalize().multiplyScalar(4.5).add(new THREE.Vector3(0, 1.4, 3.2));
+      glideTo = { cam: target.clone().add(dir), look: target, t: 0 };
+    }
+  }
+  let glideTo = null;
+
+  function resize(){
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    // fit the whole loop horizontally until the user takes over the camera
+    if (!userMoved && !selected){
+      const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+      const s = Math.min(1, (tanH * 11.5) / 7.6);
+      group.scale.setScalar(Math.max(0.42, s));
+      camera.position.set(0, 3.2, 12);
+      controls.target.set(0, 0, 0);
+    }
+  }
+  addEventListener('resize', resize); resize();
+
+  const v = new THREE.Vector3();
+  const clock = new THREE.Clock();
+  function frame(){
+    requestAnimationFrame(frame);
+    const t = clock.getElapsedTime();
+    if (!REDUCED){
+      for (const n of NODES){ meshes[n.id].position.y = n.pos[1] + Math.sin(t * 1.2 + n.pos[0]) * 0.12; }
+      if (!glideTo) group.rotation.y = Math.sin(t * 0.08) * 0.22;
+    }
+    if (glideTo){
+      glideTo.t = Math.min(1, glideTo.t + 0.045);
+      const k = 1 - Math.pow(1 - glideTo.t, 3);
+      camera.position.lerp(glideTo.cam, k * 0.2);
+      controls.target.lerp(glideTo.look, k * 0.25);
+      if (glideTo.t >= 1) glideTo = null;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+    // project labels
+    const r = renderer.domElement.getBoundingClientRect();
+    for (const n of NODES){
+      v.set(...meshes[n.id].position.toArray()).applyMatrix4(group.matrixWorld).project(camera);
+      const x = (v.x * .5 + .5) * r.width, y = (-v.y * .5 + .5) * r.height;
+      const behind = v.z > 1;
+      n._label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%,-140%)`;
+      n._label.style.display = behind ? 'none' : '';
+    }
+    if (bargeLabel){
+      v.copy(meshes[BARGE[0]].position).add(meshes[BARGE[1]].position).multiplyScalar(.5).applyMatrix4(group.matrixWorld).project(camera);
+      const x = (v.x * .5 + .5) * r.width, y = (-v.y * .5 + .5) * r.height;
+      bargeLabel.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%,-50%)`;
+      bargeLabel.style.display = (v.z > 1 || stage.clientWidth < 620) ? 'none' : '';
+    }
+  }
+  frame();
+}
+
+/* ---------- the barge-in game ---------- */
+const SNR = {
+  20: { label:'20 dB, clean room',        delay:60,  found:'200/200', detect:true  },
+  10: { label:'10 dB, some noise',        delay:60,  found:'200/200', detect:true  },
+  5:  { label:'5 dB, loud street',        delay:100, found:'200/200', detect:true  },
+  0:  { label:'0 dB, noise as loud as you', delay:null, found:'0/200', detect:false },
+};
+const LINES = [
+  'Hello, this is the reminder line at Sunrise Clinic. Am I speaking with Mr. Rao?',
+  'You have an appointment this Thursday at ten A M. Would you like to confirm it, or move it to another day?',
+  'Done. I have moved your appointment to Monday at ten A M. Thank you, and have a good day.',
+];
+let level = 20, round = 0, results = [];
+let speaking = false, timers = [], startT = 0, lineDur = 0;
+
+const wordsEl = document.getElementById('words');
+const waveEl = document.getElementById('wave');
+const bargeBtn = document.getElementById('bargeBtn');
+const startBtn = document.getElementById('startBtn');
+const readout = document.getElementById('readout');
+const scoreEl = document.getElementById('score');
+const bench = document.getElementById('bench');
+
+for (let i = 0; i < 28; i++){ const b = document.createElement('i'); waveEl.append(b); }
+const bars = [...waveEl.children];
+
+document.getElementById('levels').addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip'); if (!chip || speaking) return;
+  level = chip.dataset.snr;
+  for (const c of chip.parentElement.children) c.setAttribute('aria-pressed', String(c === chip));
+  readout.classList.remove('show');
+});
+
+function clearTimers(){ timers.forEach(clearTimeout); timers = []; }
+function renderWords(line, upto){
+  const words = line.split(' ');
+  wordsEl.innerHTML = '';
+  words.forEach((w, i) => {
+    const s = document.createElement('span');
+    s.textContent = w + (i < words.length - 1 ? ' ' : '');
+    if (i > upto) s.className = 'pending';
+    wordsEl.append(s);
+  });
+}
+
+startBtn.addEventListener('click', () => {
+  if (speaking) return;
+  speaking = true; bargeBtn.disabled = false; startBtn.disabled = true;
+  readout.classList.remove('show');
+  const line = LINES[round % LINES.length];
+  const words = line.split(' ');
+  lineDur = Math.max(2200, words.length * 340); // ~ realistic speaking pace
+  startT = performance.now();
+  renderWords(line, -1);
+  words.forEach((_, i) => timers.push(setTimeout(() => renderWords(line, i), (i + 1) * lineDur / words.length)));
+  if (!REDUCED){
+    const t0 = performance.now();
+    (function anim(){
+      if (!speaking) { bars.forEach(b => b.style.height = '4px'); return; }
+      const el = performance.now() - t0;
+      bars.forEach((b, i) => b.style.height = (5 + 22 * Math.abs(Math.sin(el / 130 + i * .7))).toFixed(1) + 'px');
+      requestAnimationFrame(anim);
+    })();
+  }
+  timers.push(setTimeout(() => finish(false), lineDur + 60));
+});
+
+bargeBtn.addEventListener('click', () => {
+  if (!speaking) return;
+  const at = performance.now() - startT;
+  const cfg = SNR[level];
+  bargeBtn.disabled = true;
+  if (cfg.detect){
+    // the detector takes its real median decision time before the bot stops
+    timers.push(setTimeout(() => finish(true, at), cfg.delay));
+  } else {
+    readout.classList.add('show');
+    readout.innerHTML = '<span class="big">You are talking, but at 0 dB the bot cannot hear you.</span><br>' +
+      'In the real benchmark the detector found 0 of 200 clips when the noise was as loud as the voice. It will talk over you until the sentence ends. That is the honest failure mode, and it is why I would ship a trained VAD instead.';
+  }
+});
+
+function finish(interrupted, atMs){
+  if (!speaking) return;
+  speaking = false; clearTimers();
+  bargeBtn.disabled = true; startBtn.disabled = false;
+  const cfg = SNR[level];
+  const line = LINES[round % LINES.length];
+  const fracLeft = interrupted ? Math.max(0, 1 - atMs / lineDur) : 0;
+  results.push({ level, interrupted, fracLeft });
+  round++;
+  startBtn.textContent = 'Next sentence';
+  readout.classList.add('show');
+  if (interrupted){
+    const secs = (atMs / 1000).toFixed(1);
+    readout.innerHTML =
+      `<span class="big">Caught you. At ${cfg.label}, the median decision is ${cfg.delay} ms, so the bot stopped ${cfg.delay} ms after you tapped.</span><br>` +
+      `You cut in ${secs} s into the reply, with ${Math.round(fracLeft * 100)}% of the sentence left. ` +
+      `The benchmark found ${cfg.found} clips at this level.`;
+  } else if (cfg.detect || SNR[level].detect !== false) {
+    readout.innerHTML = `<span class="big">The bot finished its sentence.</span><br>` +
+      (level == 0 ? 'At 0 dB your interruption was never going to land. Pick a cleaner level and try again.'
+                  : 'You let it finish. Tap "Talk over it" earlier next round.');
+  }
+  if (results.length >= 2){
+    bench.hidden = false;
+    const cuts = results.filter(r => r.interrupted).length;
+    const avg = results.filter(r => r.interrupted).reduce((a, r) => a + r.fracLeft, 0) / Math.max(1, cuts);
+    scoreEl.innerHTML = `Rounds: <b>${results.length}</b> · successful interruptions: <b>${cuts}</b>` +
+      (cuts ? ` · on average you left the bot only <b>${Math.round(avg * 100)}%</b> of its sentence` : '') +
+      `. The table is the real benchmark, not your score.`;
+  }
+}
+renderWords(LINES[0], -1);
+</script>
+<script data-goatcounter="https://harshith-portfolio.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
